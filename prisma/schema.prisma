@@ -1,0 +1,209 @@
+// Schéma Prisma — Hermès Call Center
+// Workflow : File d'attente → Prise en charge → Vue 360° → Réclamations (Kanban)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ClientStatus {
+  ACTIF
+  INACTIF
+}
+
+enum QueueChannel {
+  APPEL
+  CHAT
+}
+
+enum QueueStatus {
+  WAITING
+  IN_PROGRESS
+  DONE
+}
+
+enum InteractionChannel {
+  APPEL_ENTRANT
+  APPEL_SORTANT
+  AGENCE
+  CHAT
+}
+
+enum ReclamationStatus {
+  NOUVEAU
+  EN_ANALYSE
+  INTERVENTION
+  RESOLUTION
+  CLOTURE
+}
+
+enum ChatAuthor {
+  CLIENT
+  AGENT
+}
+
+enum Role {
+  ADMIN
+  CONSEILLER
+  SUPERVISEUR
+  TECHNICIEN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(CONSEILLER)
+  createdAt    DateTime @default(now())
+}
+
+model Client {
+  id                 String       @id @default(cuid())
+  clientCode         String       @unique
+  firstName          String
+  lastName           String
+  initials           String
+  phone              String
+  email              String
+  address            String
+  profile            String       @default("Aigle") // segment commercial
+  type               String       @default("Particulier") // Particulier / Entreprise
+  status             ClientStatus @default(ACTIF)
+  idDocument         String
+  subscribedAt       DateTime
+  mobileMoneyBalance Int          @default(0) // en FCFA
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  services     Service[]
+  interactions Interaction[]
+  reclamations Reclamation[]
+  consumption  ConsumptionSlice[]
+  notes        Note[]
+  queueEntry   QueueEntry?
+  chatMessages ChatMessage[]
+
+  @@index([lastName, firstName])
+}
+
+model Service {
+  id       String   @id @default(cuid())
+  clientId String
+  name     String
+  detail   String
+  since    DateTime @default(now())
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model Interaction {
+  id         String             @id @default(cuid())
+  clientId   String
+  channel    InteractionChannel
+  title      String
+  subtitle   String
+  occurredAt DateTime           @default(now())
+  client     Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model Reclamation {
+  id            String             @id @default(cuid())
+  reference     String             @unique
+  clientId      String
+  subject       String
+  description   String?            @db.Text
+  status        ReclamationStatus  @default(NOUVEAU)
+  channel       String             @default("Appel")
+  slaPercent    Int                @default(100)
+  slaRemaining  String?
+  agentInitials String?
+  agentName     String?
+  assigneeName  String?
+  assigneeRole  String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  client        Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  events        ReclamationEvent[]
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model ReclamationEvent {
+  id            String             @id @default(cuid())
+  reclamationId String
+  fromStatus    ReclamationStatus?
+  toStatus      ReclamationStatus
+  label         String
+  createdAt     DateTime           @default(now())
+  reclamation   Reclamation        @relation(fields: [reclamationId], references: [id], onDelete: Cascade)
+
+  @@index([reclamationId])
+}
+
+model ConsumptionSlice {
+  id       String @id @default(cuid())
+  clientId String
+  label    String
+  amount   Int // en FCFA
+  colorHex String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  clientId  String
+  content   String   @db.Text
+  author    String
+  createdAt DateTime @default(now())
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model QueueEntry {
+  id        String      @id @default(cuid())
+  clientId  String      @unique
+  position  Int
+  channel   QueueChannel
+  reason    String
+  waitTime  String
+  status    QueueStatus @default(WAITING)
+  startedAt DateTime?
+  createdAt DateTime    @default(now())
+  client    Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+model ChatMessage {
+  id        String     @id @default(cuid())
+  clientId  String
+  author    ChatAuthor
+  body      String     @db.Text
+  createdAt DateTime   @default(now())
+  client    Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model AppSetting {
+  id          String   @id @default("app")
+  displayName String   @default("Dorine Gambela")
+  role        String   @default("Call Center")
+  language    String   @default("Français")
+  notifEmail  Boolean  @default(true)
+  notifPush   Boolean  @default(true)
+  theme       String   @default("Clair")
+  updatedAt   DateTime @updatedAt
+}

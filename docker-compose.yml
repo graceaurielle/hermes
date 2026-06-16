@@ -1,0 +1,41 @@
+# ============================================================
+# Hermès — stack complète (Next.js + MySQL)
+# Déploiement : docker compose up -d --build
+# ============================================================
+services:
+  db:
+    image: mysql:8.4
+    container_name: hermes-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hermes}
+      MYSQL_USER: ${MYSQL_USER:-hermes}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hermes}
+    ports:
+      # Optionnel : accès à MySQL depuis l'hôte (inspection). À retirer si non utilisé.
+      - "3306:3306"
+    volumes:
+      - hermes-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build: .
+    container_name: hermes-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-mysql://hermes:hermes@db:3306/hermes}
+      SESSION_SECRET: ${SESSION_SECRET:-hermes-dev-secret-change-me}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+
+volumes:
+  hermes-mysql-data:
